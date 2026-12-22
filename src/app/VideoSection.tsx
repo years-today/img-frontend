@@ -6,6 +6,9 @@ import YouTube, { YouTubePlayer, YouTubeEvent } from 'react-youtube';
 import copy from 'copy-to-clipboard';
 import { Video } from './index';
 
+// Base URL of the backend API, set in .env locally and in the Vercel project settings
+const API_URL = process.env.NEXT_PUBLIC_API_URL;
+
 export default function VideoSection() {
     const [remainingVideos, setRemainingVideos] = useState<Video[]>([]);
     const [currentVideo, setCurrentVideo] = useState<Video | null>(null);
@@ -24,13 +27,13 @@ export default function VideoSection() {
         const fetchVideos = async () => {
             try {
                 // Update the URL to your actual endpoint
-                const response = await fetch('https://api.years.today/api/videos/todaytest');
+                const response = await fetch(`${API_URL}/api/videos/today`);
                 let { videos } = await response.json();
 
                 // 2) If empty, fallback to archive
                 if (!videos || videos.length === 0) {
                     console.log('No videos in today\'s list; fetching from archive...');
-                    const archiveResponse = await fetch('https://api.years.today/api/videos/archive');
+                    const archiveResponse = await fetch(`${API_URL}/api/videos/archive`);
                     const { videos: archiveVideos } = await archiveResponse.json();
 
                     if (!archiveVideos || archiveVideos.length === 0) {
@@ -162,10 +165,10 @@ export default function VideoSection() {
     }
 
 
-    const moveToNextVideo = async (options?: {
+    async function moveToNextVideo(options?: {
         skipBackStack?: boolean; // for the very first random selection
         allVideos?: Video[];     // only needed if you're loading from the entire array
-    }) => {
+    }) {
 
         console.log("remaining ", remainingVideos);
         console.log("fwd ", fwdStack);
@@ -194,7 +197,7 @@ export default function VideoSection() {
         // 4) If pool is empty, fetch from archive:
         if (pool.length === 0) {
             try {
-                const response = await fetch('https://api.years.today/api/videos/archive');
+                const response = await fetch(`${API_URL}/api/videos/archive`);
                 const data = await response.json();
 
                 if (!data || !data.videos || data.videos.length === 0) {
@@ -230,9 +233,9 @@ export default function VideoSection() {
             setIsPlaying(true)
         }
         router.replace(`?videoId=${selectedVideo.id}`);
-    };
+    }
 
-    const handlePreviousVideo = () => {
+    function handlePreviousVideo() {
         // If there’s nothing in backStack, we can’t go “back”
         if (backStack.length === 0 || !currentVideo) return;
       
@@ -247,7 +250,7 @@ export default function VideoSection() {
         setCurrentVideo(prevVideo);
         setIsPlaying(true);
         router.replace(`?videoId=${prevVideo.id}`);
-      };
+      }
 
 
     const handlePausePlay = () => {
