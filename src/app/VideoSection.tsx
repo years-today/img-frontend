@@ -23,6 +23,22 @@ export default function VideoSection() {
     const [player, setPlayer] = useState< YouTubePlayer >(null);
     const [volume, setVolume] = useState(10);
 
+    // The iframe is created once with the first video. Changing the videoId prop later would make
+    // react-youtube rebuild the iframe, which flashes YouTube's play button on every skip.
+    const [initialVideoId, setInitialVideoId] = useState('');
+    if (currentVideo && !initialVideoId) {
+        setInitialVideoId(currentVideo.id);
+    }
+
+    // Later videos are loaded into the existing iframe
+    useEffect(() => {
+        if (player && currentVideo && isPlaying) {
+            player.loadVideoById(currentVideo.id);
+        }
+        // isPlaying is left out on purpose, so that pausing and resuming does not reload the video
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [player, currentVideo]);
+
     useEffect(() => {
         const fetchVideos = async () => {
             try {
@@ -125,22 +141,7 @@ export default function VideoSection() {
         return () => {
             document.removeEventListener('keydown', handleKeyDown);
         };
-    }, [player]);
-
-    /**
-     * Helper to extract the YouTube video ID from a standard
-     * 'https://www.youtube.com/watch?v=xyz' link.
-     */
-    const getVideoIdFromLink = (link: string): string => {
-        try {
-            const url = new URL(link);
-            return url.searchParams.get('v') || '';
-        } catch (err) {
-            console.error('Invalid YouTube URL:', link);
-            console.log(err);
-            return '';
-        }
-    };
+    }); // no dependency list, so the handler always sees the current queue
 
     const getNumberFromTitle = (title: string ): string | null => {
         const match = title.match(/\d{4}/);
@@ -312,14 +313,14 @@ export default function VideoSection() {
         );
     }
 
-    // Current video link -> parse out the ID
-    const currentVideoLink = currentVideo.link;
-    const currentVideoId = getVideoIdFromLink(currentVideoLink);
-
     const onReady = (event: YouTubeEvent ) => {
         setPlayer(event.target);
         // setIsPlaying(false);
         event.target.setVolume(volume);
+        // YouTube loads captions again for every video and fires onApiChange each time
+        event.target.addEventListener('onApiChange', () => {
+            event.target.unloadModule('captions');
+        });
     }
 
     const onStateChange = (event: YouTubeEvent) => {
@@ -335,7 +336,7 @@ export default function VideoSection() {
         width: '100%',
         height: '100%',
         playerVars: {
-            autoplay: isPlaying ? 1 : 0,
+            autoplay: 0,
             controls: 0,
             rel: 0,
             modestbranding: 1,
@@ -376,7 +377,7 @@ export default function VideoSection() {
                 {/* Make the YouTube iframe absolutely fill the container */}
                 <div className="absolute inset-0">
                     <YouTube
-                        videoId={currentVideoId}
+                        videoId={initialVideoId}
                         opts={opts}
                         onReady={onReady}
                         onStateChange={onStateChange}
