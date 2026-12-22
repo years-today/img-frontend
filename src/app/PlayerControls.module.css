@@ -1,0 +1,237 @@
+/* Sizes are in iPhone screen points: --pt is set by IPhoneFrame, whose screen is 480 x 320 */
+.controls {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    pointer-events: none; /* clicks between the controls reach the video */
+    font-weight: bold;
+    transition: opacity 0.3s ease;
+}
+
+.controls button,
+.controls input {
+    pointer-events: auto;
+}
+
+.controls button:focus-visible,
+.controls input:focus-visible {
+    outline: calc(2 * var(--pt)) solid #7db4ff;
+}
+
+.hidden {
+    opacity: 0;
+}
+
+/*
+ * With a mouse, hidden buttons still work: any movement shows them again, so a click can only
+ * land on one that faded under a resting pointer. On touch screens the first tap must only show them.
+ */
+@media (hover: none) {
+    .hidden button,
+    .hidden input {
+        pointer-events: none;
+    }
+}
+
+/* ---------- Status bar ---------- */
+.statusBar,
+.titleBar {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: 0 calc(6 * var(--pt));
+}
+
+.statusBar {
+    height: calc(20 * var(--pt));
+    font-size: calc(14 * var(--pt));
+    line-height: 1;
+    color: #d9d9d9;
+    background: rgba(0, 0, 0, 0.65);
+}
+
+.carrier {
+    display: flex;
+    align-items: center;
+    gap: calc(5 * var(--pt));
+}
+
+.signal {
+    width: calc(18 * var(--pt));
+}
+
+.wifi {
+    width: calc(15 * var(--pt));
+}
+
+.battery {
+    width: calc(24 * var(--pt));
+    justify-self: end;
+}
+
+/* ---------- Title bar ---------- */
+.titleBar {
+    height: calc(30 * var(--pt));
+    background: linear-gradient(to bottom, rgba(125, 125, 125, 0.75), rgba(50, 50, 50, 0.75) 50%, rgba(15, 15, 15, 0.75) 50%, rgba(25, 25, 25, 0.75));
+    border-top: calc(1 * var(--pt)) solid rgba(255, 255, 255, 0.25);
+    border-bottom: calc(1 * var(--pt)) solid rgba(0, 0, 0, 0.8);
+    text-shadow: 0 calc(-1 * var(--pt)) 0 rgba(0, 0, 0, 0.7);
+}
+
+.shareButton {
+    justify-self: start;
+    height: calc(22 * var(--pt));
+    padding: 0 calc(9 * var(--pt));
+    font-size: calc(12 * var(--pt));
+    text-shadow: inherit;
+    border: calc(1 * var(--pt)) solid #1f3f7d;
+    border-radius: calc(5 * var(--pt));
+    background: linear-gradient(to bottom, #8fb0ee, #5c88e2 50%, #3b6fdb 50%, #4a7ce3);
+    box-shadow: 0 calc(1 * var(--pt)) 0 rgba(255, 255, 255, 0.2);
+}
+
+.shareButton:active {
+    filter: brightness(0.7);
+}
+
+.shareButton:disabled {
+    opacity: 0.5;
+}
+
+.title {
+    display: flex;
+    align-items: center;
+    gap: calc(7 * var(--pt));
+    font-size: calc(16 * var(--pt));
+}
+
+.views {
+    justify-self: end;
+    font-size: calc(14 * var(--pt));
+}
+
+/* Twelve fading spokes, turned one step at a time */
+.spinner {
+    width: calc(16 * var(--pt));
+    height: calc(16 * var(--pt));
+    border-radius: 50%;
+    background: conic-gradient(rgba(255, 255, 255, 0.1), white);
+    mask:
+        repeating-conic-gradient(from -5deg, black 0 10deg, transparent 10deg 30deg) intersect,
+        radial-gradient(closest-side, transparent 45%, black 48%);
+    animation: spin 1s steps(12) infinite;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* ---------- Button panel: small and low, so that it mostly covers the black bar under the video ---------- */
+.panel {
+    position: absolute;
+    bottom: calc(5 * var(--pt));
+    left: 50%;
+    width: calc(260 * var(--pt));
+    transform: translateX(-50%);
+    border: calc(1 * var(--pt)) solid rgba(255, 255, 255, 0.65);
+    border-radius: calc(7 * var(--pt));
+    background: rgba(0, 0, 0, 0.65);
+    overflow: hidden;
+}
+
+.buttons {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    height: calc(29 * var(--pt));
+    background: linear-gradient(to bottom, rgba(150, 150, 150, 0.6), rgba(75, 75, 75, 0.6));
+}
+
+.controlButton {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+}
+
+.controlButton svg {
+    width: calc(30 * var(--pt));
+    filter: drop-shadow(0 calc(-1 * var(--pt)) 0 rgba(0, 0, 0, 0.5));
+}
+
+.controlButton:active svg {
+    filter: drop-shadow(0 0 calc(6 * var(--pt)) white);
+}
+
+.controlButton:disabled {
+    color: rgba(255, 255, 255, 0.35);
+}
+
+.controls .controlButton:focus-visible {
+    outline-offset: calc(-3 * var(--pt));
+}
+
+/* ---------- Volume slider ---------- */
+.volume {
+    --knob: calc(13 * var(--pt));
+    --track: linear-gradient(to right, #3f78d8 calc(var(--knob) / 2 + (100% - var(--knob)) * var(--level)), #e8e8e8 0);
+    display: block;
+    width: calc(190 * var(--pt));
+    height: calc(14 * var(--pt));
+    margin: calc(3 * var(--pt)) auto calc(4 * var(--pt));
+    appearance: none;
+    background: none;
+    cursor: pointer;
+}
+
+.volume::-webkit-slider-runnable-track {
+    height: calc(6 * var(--pt));
+    border-radius: calc(3 * var(--pt));
+    background: linear-gradient(to bottom, rgba(0, 0, 0, 0.35), rgba(255, 255, 255, 0.25)), var(--track);
+}
+
+.volume::-moz-range-track {
+    height: calc(6 * var(--pt));
+    border-radius: calc(3 * var(--pt));
+    background: linear-gradient(to bottom, rgba(0, 0, 0, 0.35), rgba(255, 255, 255, 0.25)), var(--track);
+}
+
+.volume::-webkit-slider-thumb {
+    appearance: none;
+    width: var(--knob);
+    height: var(--knob);
+    margin-top: calc(-3.5 * var(--pt));
+    border: none;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #8e8e90, #d9d9db 48%, #f7f7f8 52%, #c4c4c6);
+    box-shadow: 0 calc(1 * var(--pt)) calc(2 * var(--pt)) rgba(0, 0, 0, 0.6);
+}
+
+.volume::-moz-range-thumb {
+    width: var(--knob);
+    height: var(--knob);
+    border: none;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #8e8e90, #d9d9db 48%, #f7f7f8 52%, #c4c4c6);
+    box-shadow: 0 calc(1 * var(--pt)) calc(2 * var(--pt)) rgba(0, 0, 0, 0.6);
+}
+
+/* Web pages cannot set the volume on iPhones and iPads, so touch screens get taller buttons instead */
+@media (hover: none) {
+    .volume {
+        display: none;
+    }
+
+    .panel {
+        width: calc(382 * var(--pt));
+    }
+
+    .buttons {
+        height: calc(48 * var(--pt));
+    }
+
+    .controlButton svg {
+        width: calc(40 * var(--pt));
+    }
+}
