@@ -1,13 +1,31 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation'; // Import necessary hooks
 import YouTube, { YouTubePlayer, YouTubeEvent } from 'react-youtube';
 import copy from 'copy-to-clipboard';
 import { Video } from './index';
+import IPhoneFrame from './IPhoneFrame';
+import PlayerControls from './PlayerControls';
 
 // Base URL of the backend API, set in .env locally and in the Vercel project settings
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
+
+// How long the controls stay on screen while a video plays and nothing is touched
+const CONTROLS_TIMEOUT_MS = 1000;
+
+// Look up one video, or return null if the API does not have it or cannot be reached
+async function fetchVideoById(videoId: string): Promise<Video | null> {
+    try {
+        const response = await fetch(`${API_URL}/api/videos/${encodeURIComponent(videoId)}`);
+        if (!response.ok) return null;
+        const { videos } = await response.json();
+        return videos[0];
+    } catch (error) {
+        console.error('Error fetching the linked video:', error);
+        return null;
+    }
+}
 
 export default function VideoSection() {
     const [remainingVideos, setRemainingVideos] = useState<Video[]>([]);
@@ -16,6 +34,9 @@ export default function VideoSection() {
     const [fwdStack, setFwdStack] = useState<Video[]>([]);
     const [isPlaying, setIsPlaying] = useState(false);
     const [loading, setLoading] = useState(true);
+    const [isBuffering, setIsBuffering] = useState(false);
+    const [controlsActive, setControlsActive] = useState(true);
+    const hideControlsTimer = useRef<number | undefined>(undefined);
 
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -23,9 +44,30 @@ export default function VideoSection() {
     const [player, setPlayer] = useState< YouTubePlayer >(null);
     const [volume, setVolume] = useState(10);
 
+    // The iframe is created once with the first video. Changing the videoId prop later would make
+    // react-youtube rebuild the iframe, which flashes YouTube's play button on every skip.
+    const [initialVideoId, setInitialVideoId] = useState('');
+    if (currentVideo && !initialVideoId) {
+        setInitialVideoId(currentVideo.id);
+    }
+
+    // Later videos are loaded into the existing iframe
+    useEffect(() => {
+        if (player && currentVideo && isPlaying) {
+            player.loadVideoById(currentVideo.id);
+        }
+        // isPlaying is left out on purpose, so that pausing and resuming does not reload the video
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [player, currentVideo]);
+
     useEffect(() => {
         const fetchVideos = async () => {
             try {
+                // A linked video is often missing from the random batch below, so it is
+                // requested by id at the same time
+                const videoIdParam = searchParams.get('videoId');
+                const linkedVideoRequest = videoIdParam ? fetchVideoById(videoIdParam) : null;
+
                 // Update the URL to your actual endpoint
                 const response = await fetch(`${API_URL}/api/videos/today`);
                 let { videos } = await response.json();
@@ -47,11 +89,10 @@ export default function VideoSection() {
 
                 setRemainingVideos(videos);
 
-                const videoIdParam = searchParams.get('videoId');
-
                 if (videoIdParam) {
                     // If a videoId is present in the URL, find that video
-                    const initialVideo = videos.find((video: { id: string; }) => video.id === videoIdParam);
+                    const videoInBatch = videos.find((video: { id: string; }) => video.id === videoIdParam);
+                    const initialVideo = videoInBatch ?? await linkedVideoRequest;
                     if (initialVideo) {
                         setCurrentVideo(initialVideo);
                         setBackStack([]);
@@ -90,13 +131,23 @@ export default function VideoSection() {
     }, []);
     // potential bug: https://chatgpt.com/share/676e5c6f-0798-8001-86ae-16f74bd7a128
 
+    // Bring the controls back, and hide them again after a quiet moment
+    const showControls = () => {
+        setControlsActive(true);
+        window.clearTimeout(hideControlsTimer.current);
+        hideControlsTimer.current = window.setTimeout(() => setControlsActive(false), CONTROLS_TIMEOUT_MS);
+    };
+
     //Key Controls
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
             if (!player) return;
+            // A focused volume slider handles the arrow keys itself
+            if (e.target instanceof HTMLInputElement) return;
 
             if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
                 e.preventDefault();
+                showControls();
             }
             
             if (e.key === 'ArrowUp') {
@@ -112,7 +163,6 @@ export default function VideoSection() {
                 player.setVolume(newVolume);
                 setVolume(newVolume);
             } else if (e.key === 'ArrowLeft') {
-                // Rewind by 10 seconds
                 e.preventDefault();
                 handlePreviousVideo();
             } else if (e.key === 'ArrowRight') {
@@ -125,22 +175,7 @@ export default function VideoSection() {
         return () => {
             document.removeEventListener('keydown', handleKeyDown);
         };
-    }, [player]);
-
-    /**
-     * Helper to extract the YouTube video ID from a standard
-     * 'https://www.youtube.com/watch?v=xyz' link.
-     */
-    const getVideoIdFromLink = (link: string): string => {
-        try {
-            const url = new URL(link);
-            return url.searchParams.get('v') || '';
-        } catch (err) {
-            console.error('Invalid YouTube URL:', link);
-            console.log(err);
-            return '';
-        }
-    };
+    }); // no dependency list, so the handler always sees the current queue
 
     const getNumberFromTitle = (title: string ): string | null => {
         const match = title.match(/\d{4}/);
@@ -187,6 +222,7 @@ export default function VideoSection() {
             setFwdStack((prev) => prev.slice(0, prev.length - 1));
             setCurrentVideo(nextVideo);
             setIsPlaying(true);
+            setIsBuffering(true);
             router.replace(`?videoId=${nextVideo.id}`);
             return;
         }
@@ -231,6 +267,7 @@ export default function VideoSection() {
             setIsPlaying(false) 
         } else { 
             setIsPlaying(true)
+            setIsBuffering(true)
         }
         router.replace(`?videoId=${selectedVideo.id}`);
     }
@@ -249,6 +286,7 @@ export default function VideoSection() {
         // 3) Set as current
         setCurrentVideo(prevVideo);
         setIsPlaying(true);
+        setIsBuffering(true);
         router.replace(`?videoId=${prevVideo.id}`);
       }
 
@@ -262,14 +300,33 @@ export default function VideoSection() {
             }
         }
         setIsPlaying(!isPlaying);
+        showControls();
     };
 
-    const handleGoToStart = () => {
-        // For a real "go to start" feature, you'd use the YouTube Player API
-        // to seek to 0. Here, we'll just reset isPlaying to force reload.
+    // On touch screens there is no pointer to move, so the first tap only brings the controls back
+    const handleScreenClick = () => {
+        if (!currentVideo) return;
 
+        const isTouchScreen = window.matchMedia('(hover: none)').matches;
+        if (isTouchScreen && !controlsVisible) {
+            showControls();
+            return;
+        }
+        handlePausePlay();
+    };
+
+    const handleVolumeChange = (newVolume: number) => {
+        setVolume(newVolume);
         if (player) {
-            player.seekTo(0);
+            player.setVolume(newVolume);
+        }
+    };
+
+    const handleRewind = () => {
+        if (player) {
+            const currentTime = player.getCurrentTime();
+            // Move 10 seconds back
+            player.seekTo(Math.max(currentTime - 10, 0), true);
         }
     };
 
@@ -296,46 +353,41 @@ export default function VideoSection() {
         }
     };
 
-    if (loading) {
-        return (
-            <div className="snap-section flex h-screen items-center justify-center">
-                <p>Loading daily videos... (if you can read this, service is in maintenance)</p>
-            </div>
-        );
-    }
-
-    if (!currentVideo) {
-        return (
-            <div className="flex h-screen items-center justify-center">
-                <p>No videos available today.</p>
-            </div>
-        );
-    }
-
-    // Current video link -> parse out the ID
-    const currentVideoLink = currentVideo.link;
-    const currentVideoId = getVideoIdFromLink(currentVideoLink);
-
     const onReady = (event: YouTubeEvent ) => {
         setPlayer(event.target);
         // setIsPlaying(false);
         event.target.setVolume(volume);
+        // YouTube loads captions again for every video and fires onApiChange each time
+        event.target.addEventListener('onApiChange', () => {
+            event.target.unloadModule('captions');
+        });
     }
 
     const onStateChange = (event: YouTubeEvent) => {
-        // YouTube player states: 1=playing, 2=paused, etc.
+        // YouTube player states: 0=ended, 1=playing, 2=paused, 3=buffering, 5=cued
         if (event.data === 1) {
             setIsPlaying(true);
-        } else if (event.data === 2) {
+            showControls(); // starts the countdown that hides them
+        } else if (event.data === 0 || event.data === 2) {
             setIsPlaying(false);
         }
+
+        if (event.data !== -1) {
+            setIsBuffering(event.data === 3);
+        }
+    };
+
+    // For example a video that was deleted from YouTube
+    const onError = () => {
+        setIsPlaying(false);
+        setIsBuffering(false);
     };
 
     const opts = {
         width: '100%',
         height: '100%',
         playerVars: {
-            autoplay: isPlaying ? 1 : 0,
+            autoplay: 0,
             controls: 0,
             rel: 0,
             modestbranding: 1,
@@ -344,96 +396,67 @@ export default function VideoSection() {
         },
     };
 
+    const isLoading = loading || isBuffering || (currentVideo !== null && !player);
+    const controlsVisible = controlsActive || !isPlaying || isLoading;
+
+    const imgNumber = currentVideo && getNumberFromTitle(currentVideo.title);
+    const views = currentVideo && checkViews(currentVideo.viewCount);
+    const title = currentVideo ? imgNumber && `IMG ${imgNumber}` : 'No videos available today.';
+
     return (
         <div className="snap-section flex flex-col items-center justify-center min-h-screen py-8 relative bg-gray-850">
-            {/* Header with Share Button */}
-            <header className="w-full max-w-xl flex justify-between items-center mb-6 px-4">
-                <h1 className="text-2xl font-bold">years.today</h1>
-
-                {getNumberFromTitle(currentVideo.title) && (
-                    <h3>IMG {getNumberFromTitle(currentVideo.title)}</h3>
-                )}
-                {checkViews(currentVideo.viewCount) && (
-                    <h3>views {checkViews(currentVideo.viewCount)}</h3>
-                )}
-                {formatDate(currentVideo.datePublished) && (
-                    <h3>{formatDate(currentVideo.datePublished)}</h3>
-                )}
-
-                <button
-                    className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
-                    onClick={handleShare}
+            <IPhoneFrame>
+                <div
+                    className="absolute inset-0 flex items-center"
+                    onPointerMove={(e) => {
+                        if (e.pointerType === 'mouse') showControls();
+                    }}
                 >
-                    Share
-                </button>
-            </header>
-
-            {/* ---------- Video Container: aspect ratio locked ---------- */}
-            <div
-                id="player-container"
-                className="w-[1440px] max-w-xl aspect-video mb-6 relative overflow-hidden"
-            >
-                {/* Make the YouTube iframe absolutely fill the container */}
-                <div className="absolute inset-0">
-                    <YouTube
-                        videoId={currentVideoId}
-                        opts={opts}
-                        onReady={onReady}
-                        onStateChange={onStateChange}
-                        className="absolute w-[300%] h-full left-[-100%]" // ensures the iframe fills its parent
-                    />
-
-                    {/* ---------- OVERLAY ---------- */}
-                    <div
-                        className="screen-container absolute inset-0 z-10"
-                        style={{ pointerEvents: 'all' }} // blocks user clicks
-                        onClick={handlePausePlay}
-                    >
+                    {/* ---------- Video Container: aspect ratio locked ---------- */}
+                    <div id="player-container" className="w-full aspect-video relative overflow-hidden">
+                        {currentVideo && (
+                            <YouTube
+                                videoId={initialVideoId}
+                                opts={opts}
+                                onReady={onReady}
+                                onStateChange={onStateChange}
+                                onError={onError}
+                                className="absolute w-[300%] h-full left-[-100%]" // crops YouTube's own interface
+                            />
+                        )}
                     </div>
+
+                    {/* ---------- Start screen, until the player is ready ---------- */}
+                    {!player && (
+                        <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-b from-neutral-500 to-black">
+                            <p className="text-4xl font-bold">years.today</p>
+                        </div>
+                    )}
+
+                    {/* ---------- OVERLAY: keeps clicks away from YouTube ---------- */}
+                    <div className="absolute inset-0 z-10" onClick={handleScreenClick} />
+
+                    <PlayerControls
+                        visible={controlsVisible}
+                        isPlaying={isPlaying}
+                        isLoading={isLoading}
+                        title={title}
+                        views={views && `${views} ${views === '1' ? 'view' : 'views'}`}
+                        date={currentVideo && formatDate(currentVideo.datePublished)}
+                        volume={volume}
+                        hasVideo={currentVideo !== null}
+                        hasPrevious={backStack.length > 0}
+                        onPrevious={handlePreviousVideo}
+                        onRewind={handleRewind}
+                        onPlayPause={handlePausePlay}
+                        onFastForward={handleFastForward}
+                        onNext={() => moveToNextVideo()}
+                        onVolumeChange={handleVolumeChange}
+                        onShare={handleShare}
+                        onActivity={showControls}
+                    />
                 </div>
-            </div>
-
-            {/* ---------- Controls ---------- */}
-            <div className="flex space-x-4 mb-4 border-[1.5px] border-gray-400 p-2">
-                <button
-                    className="px-4 py-2 bg-gray-600 rounded hover:bg-gray-400"
-                    onClick={handlePreviousVideo}
-                    disabled={backStack.length === 0}
-                >
-                    Previous
-                </button>
-
-                <button
-                    className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
-                    onClick={handleGoToStart}
-                >
-                    Rewind
-                </button>
-
-                <button
-                    className={`px-4 py-2 rounded text-white ${isPlaying ? 'bg-red-500 hover:bg-red-600' : 'bg-green-500 hover:bg-green-600'
-                        }`}
-                    onClick={handlePausePlay}
-                >
-                    {isPlaying ? 'Pause' : 'Play'}
-                </button>
-
-                <button
-                    className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
-                    onClick={handleFastForward}
-                >
-                    Fast Forward
-                </button>
-
-                <button
-                    className="px-4 py-2 bg-gray-600 rounded hover:bg-gray-400"
-                    onClick={() => moveToNextVideo()}
-                    // disabled={fwdStack.length === 0}
-                >
-                    Next (Random)
-                </button>
-            </div>
-
+            </IPhoneFrame>
         </div>
     );
 }

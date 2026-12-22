@@ -1,0 +1,149 @@
+/*
+ * Sizes follow the real iPhone 4: the body is 115.2 x 58.6 mm and the screen is 480 x 320 points.
+ * --pt is one screen point, so everything on the screen scales together with the phone.
+ */
+.phone {
+    --screen-width: min(100vw, (100vh - 64px) * 1.5);
+    --pt: calc(var(--screen-width) / 480);
+    position: relative;
+    flex-shrink: 0;
+}
+
+.screen {
+    position: relative;
+    width: calc(480 * var(--pt));
+    height: calc(320 * var(--pt));
+    overflow: hidden;
+    background: black;
+    color: white;
+    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+}
+
+.powerButton,
+.steelBand,
+.glass,
+.glare {
+    display: none;
+}
+
+/* Wide windows leave room at the sides for the section nav */
+@media (min-aspect-ratio: 1/1) {
+    .phone {
+        --screen-width: max(320px, min(100vw - 392px, (100vh - 64px) * 1.5));
+    }
+}
+
+/* Show the whole phone when there is room for it */
+@media (min-width: 1024px), (min-width: 768px) and (max-aspect-ratio: 1/1) {
+    .phone {
+        --phone-width: min(1000px, 100vw - 48px, (100vh - 64px) * 1.966);
+        --screen-width: calc(var(--phone-width) * 0.65);
+        width: var(--phone-width);
+        height: calc(var(--phone-width) / 1.966);
+        border-radius: calc(var(--phone-width) * 0.06);
+        box-shadow: 0 calc(var(--phone-width) * 0.02) calc(var(--phone-width) * 0.05) rgba(0, 0, 0, 0.5);
+    }
+
+    .screen {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+    }
+
+    .powerButton,
+    .steelBand,
+    .glass,
+    .glare {
+        display: block;
+        position: absolute;
+    }
+
+    .powerButton {
+        top: 17%;
+        right: -0.45%;
+        width: 1%;
+        height: 16%;
+        border-radius: calc(var(--phone-width) * 0.003);
+        background: linear-gradient(to bottom, #6f7174, #e4e5e7 15%, #a9abae 85%, #55575a);
+    }
+
+    /* The steel edge, with the black antenna gaps near both ends */
+    .steelBand {
+        inset: 0;
+        border-radius: inherit;
+        background:
+            linear-gradient(#111, #111) 12.3% 0 / 0.55% 100% no-repeat,
+            linear-gradient(#111, #111) 92.4% 0 / 0.55% 100% no-repeat,
+            linear-gradient(to bottom, #f4f4f5, #8d8f93 4%, #c9cacd 50%, #85878b 96%, #e6e6e8);
+    }
+
+    .glass {
+        inset: calc(var(--phone-width) * 0.0075);
+        border-radius: calc(var(--phone-width) * 0.053);
+        background: #050505;
+        box-shadow:
+            0 0 0 calc(var(--phone-width) * 0.002) #1c1c1e,
+            inset 0 0 calc(var(--phone-width) * 0.004) rgba(255, 255, 255, 0.35);
+    }
+
+    .homeButton {
+        position: absolute;
+        top: 50%;
+        left: 8.6%;
+        width: calc(var(--phone-width) * 0.092);
+        height: calc(var(--phone-width) * 0.092);
+        transform: translate(-50%, -50%);
+        border-radius: 50%;
+        background: linear-gradient(to bottom, #050505 48%, #1b1b1d 52%, #3a3a3d);
+        box-shadow: inset 0 0 calc(var(--phone-width) * 0.002) rgba(255, 255, 255, 0.35);
+    }
+
+    .homeButton::after {
+        content: '';
+        position: absolute;
+        inset: 33%;
+        border: calc(var(--phone-width) * 0.0022) solid #a5a5a8;
+        border-radius: 24%;
+    }
+
+    .speaker {
+        position: absolute;
+        top: 50%;
+        left: 91.4%;
+        width: calc(var(--phone-width) * 0.0155);
+        height: calc(var(--phone-width) * 0.09);
+        transform: translate(-50%, -50%);
+        border-radius: calc(var(--phone-width) * 0.008);
+        border: calc(var(--phone-width) * 0.0025) solid #29292b;
+        background:
+            radial-gradient(circle, #0c0c0d 45%, transparent 50%) 0 0 / calc(var(--phone-width) * 0.003) calc(var(--phone-width) * 0.003),
+            #77797c;
+    }
+
+    .camera {
+        position: absolute;
+        top: 67%;
+        left: 91.4%;
+        width: calc(var(--phone-width) * 0.0175);
+        height: calc(var(--phone-width) * 0.0175);
+        transform: translate(-50%, -50%);
+        border-radius: 50%;
+        background: radial-gradient(circle at 45% 45%, #5d78c9 0 8%, #17234f 30%, #0a0d1a 55%, #1d1d20 60%);
+    }
+
+    .glare {
+        inset: calc(var(--phone-width) * 0.0075);
+        border-radius: calc(var(--phone-width) * 0.053);
+        background: linear-gradient(to bottom, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.03) 75%, transparent);
+        clip-path: polygon(0 0, 42% 0, 21% 100%, 0 100%);
+        pointer-events: none;
+        z-index: 30;
+    }
+}
+
+@media (min-width: 1024px) and (min-aspect-ratio: 1/1) {
+    .phone {
+        --phone-width: min(1000px, 100vw - 392px, (100vh - 64px) * 1.966);
+    }
+}
