@@ -14,6 +14,19 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL;
 // How long the controls stay on screen while a video plays and nothing is touched
 const CONTROLS_TIMEOUT_MS = 1000;
 
+// Look up one video, or return null if the API does not have it or cannot be reached
+async function fetchVideoById(videoId: string): Promise<Video | null> {
+    try {
+        const response = await fetch(`${API_URL}/api/videos/${encodeURIComponent(videoId)}`);
+        if (!response.ok) return null;
+        const { videos } = await response.json();
+        return videos[0];
+    } catch (error) {
+        console.error('Error fetching the linked video:', error);
+        return null;
+    }
+}
+
 export default function VideoSection() {
     const [remainingVideos, setRemainingVideos] = useState<Video[]>([]);
     const [currentVideo, setCurrentVideo] = useState<Video | null>(null);
@@ -50,6 +63,11 @@ export default function VideoSection() {
     useEffect(() => {
         const fetchVideos = async () => {
             try {
+                // A linked video is often missing from the random batch below, so it is
+                // requested by id at the same time
+                const videoIdParam = searchParams.get('videoId');
+                const linkedVideoRequest = videoIdParam ? fetchVideoById(videoIdParam) : null;
+
                 // Update the URL to your actual endpoint
                 const response = await fetch(`${API_URL}/api/videos/today`);
                 let { videos } = await response.json();
@@ -71,11 +89,10 @@ export default function VideoSection() {
 
                 setRemainingVideos(videos);
 
-                const videoIdParam = searchParams.get('videoId');
-
                 if (videoIdParam) {
                     // If a videoId is present in the URL, find that video
-                    const initialVideo = videos.find((video: { id: string; }) => video.id === videoIdParam);
+                    const videoInBatch = videos.find((video: { id: string; }) => video.id === videoIdParam);
+                    const initialVideo = videoInBatch ?? await linkedVideoRequest;
                     if (initialVideo) {
                         setCurrentVideo(initialVideo);
                         setBackStack([]);
